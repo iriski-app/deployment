@@ -1,0 +1,55 @@
+name: iriski
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-risk_metrics}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  ml-service:
+    image: ghcr.io/iriski-app/ml-service:latest
+    env_file:
+      - .env.ml
+    environment:
+      MODEL_DIR: /models
+      ML_GRPC_LISTEN: 0.0.0.0:50051
+    volumes:
+      - ./models:/models:ro
+    restart: unless-stopped
+  backend:
+    image: ghcr.io/iriski-app/backend:latest
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-risk_metrics}
+      HTTP_ADDR: ":8000"
+      ML_GRPC_ADDRESS: ml-service:50051
+      SSL_CERT_DIR: /app/extra-certs
+    volumes:
+      - ./certs:/app/extra-certs:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ml-service:
+        condition: service_started
+    restart: unless-stopped
+  frontend:
+    image: ghcr.io/iriski-app/frontend:latest
+    environment:
+      BACKEND_URL: http://backend:8000
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+volumes:
+  postgres_data:
