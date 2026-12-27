@@ -42,6 +42,22 @@ services:
       ml-service:
         condition: service_started
     restart: unless-stopped
+  scheduler:
+    image: ghcr.io/iriski-app/backend:latest
+    command: ["/app/bin/scheduler"]
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-risk_metrics}
+      SSL_CERT_DIR: /app/extra-certs
+    volumes:
+      - ./certs:/app/extra-certs:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
   frontend:
     image: ghcr.io/iriski-app/frontend:latest
     environment:
